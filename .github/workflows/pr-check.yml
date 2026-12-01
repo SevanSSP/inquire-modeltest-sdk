@@ -1,0 +1,46 @@
+# The PR check (inquire-platform ADR-0027 rule 2): one lint-and-security job and one test job, on Linux, on
+# Python 3.12 (the coverage version). The other supported versions run in full-check.yml. Draft PRs get no CI;
+# marking one ready for review runs it. A new push cancels the run it overtakes (rule 4).
+name: PR check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # One job (rule 3): each step takes seconds, and every job is billed at least a minute
+  lint-security:
+    name: lint and security
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: flake8
+        run: uvx nox -s lint
+      - name: Bandit
+        if: ${{ !cancelled() }}
+        run: uv run --locked bandit -q -r modeltestsdk
+
+  test:
+    name: test (Python 3.12)
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Tests with coverage
+        run: uvx nox -s tests
