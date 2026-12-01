@@ -1,16 +1,13 @@
 version: 2
-registries:
-  sevan-packagr:
-    type: python-index
-    url: https://api.packagr.app/EYvhW6SyL
-    username: ${{secrets.PACKAGR_USERNAME}}
-    password: ${{secrets.PACKAGR_PASSWORD}}
 updates:
-  - package-ecosystem: "pip"
+  # Version updates monthly, in one grouped PR (inquire-platform ADR-0027 rule 6). Security updates are not
+  # affected: they open as soon as an advisory appears. Every dependency comes from PyPI (uv.lock), so no private
+  # registry is needed.
+  - package-ecosystem: "uv"
     directory: "/"
-    insecure-external-code-execution: allow
-    registries:
-      - sevan-packagr
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
+      interval: "monthly"
+    groups:
+      uv-deps:
+        applies-to: version-updates
+        patterns: ["*"]
