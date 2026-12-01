@@ -1,0 +1,41 @@
+# The full check (inquire-platform ADR-0027 rule 2): the tests on every supported Python version
+# (requires-python >=3.10,<3.14). Runs on push to master, on PRs that change the dependencies (pyproject.toml,
+# uv.lock; Dependabot's too), by hand, and from publish.yml before every release. Not a required check, so the paths
+# filter is safe.
+name: Full check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: [pyproject.toml, uv.lock]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A literal prefix, not github.workflow: when publish.yml calls this workflow, github.workflow is the caller's name.
+# Only PR runs are cancelled by a newer push (rule 4); runs on master and releases never are.
+concurrency:
+  group: full-check-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: full check (Python ${{ matrix.python }})
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests with coverage
+        run: uvx nox -s tests

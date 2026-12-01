@@ -1,29 +1,36 @@
+# Publish to RepoForge when a GitHub release is published. The full check (every supported Python version) runs
+# first, and the package is published only if it passes (inquire-platform ADR-0027 rule 2).
 name: Publish Python package to Repoforge
 
 on:
   release:
-    types: [created, edited]
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
 
 jobs:
+  full-check:
+    uses: ./.github/workflows/full-check.yml
+
   deploy:
-
+    name: build and publish
+    needs: full-check
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-    - uses: actions/checkout@v6
-    - name: Set up Python
-      uses: actions/setup-python@v6
-      with:
-        python-version: '3.12'
-    - name: Install dependencies
-      run: pip install nox uv
-    - name: Run tests with Nox
-      run: nox -s lint tests --verbose
-
-    - name: Build package
-      run: uv build
-
-    - name: Publish package
-      run: uv publish --publish-url https://api.repoforge.io/EYvhW6SyL/ --token ${REPOFORGE_TOKEN}
-      env:
-        REPOFORGE_TOKEN: ${{ secrets.REPOFORGE_PUBLISH_TOKEN }}
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Build package
+        run: uv build
+      # RepoForge publish token (inquire-platform ADR-0020 rule 3); uv sends it with the username __token__
+      - name: Publish package
+        run: uv publish --publish-url https://api.repoforge.io/EYvhW6SyL/ --token "$REPOFORGE_TOKEN"
+        env:
+          REPOFORGE_TOKEN: ${{ secrets.REPOFORGE_PUBLISH_TOKEN }}
